@@ -8,6 +8,9 @@ binding = "DB"
 database_name = "cinema-aggregator"
 database_id = "local"
 
+[browser]
+binding = "BROWSER"
+
 [vars]
 ENVIRONMENT = "development"
 TMDB_API_KEY = ""
@@ -21,6 +24,9 @@ main = "src/api/index.ts"
 [env.production.scraper]
 name = "cinema-scraper"
 main = "src/scrapers/index.ts"
+
+[env.production.scraper.browser]
+binding = "BROWSER"
 
 [env.production.scraper.triggers]
 crons = ["0 */2 * * *"]

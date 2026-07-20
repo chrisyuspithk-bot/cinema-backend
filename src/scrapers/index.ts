@@ -33,7 +33,7 @@ export default {
       if (!acquired) continue;
 
       try {
-        const result = await scraper.scrape();
+        const result = await scraper.scrape(env);
         await scraper.saveResult(result, env);
       } catch (err) {
         console.error(
@@ -65,7 +65,7 @@ export default {
       }
 
       try {
-        const result = await scraper.scrape();
+        const result = await scraper.scrape(env);
         await scraper.saveResult(result, env);
         results[scraper["config"].name] = {
           movies: result.movies.length,

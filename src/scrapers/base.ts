@@ -138,39 +138,46 @@ export abstract class BaseScraper {
   protected async browserFetch(url: string, env?: Env): Promise<string> {
     console.log(`[${this.config.name}] Browser rendering: ${url}`);
 
-    // Attempt Cloudflare Browser Rendering binding (production)
-    const browserBinding = env?.BROWSER as { launch: () => Promise<{ newPage: () => Promise<{ goto: (u: string, opts?: Record<string, unknown>) => Promise<void>; content: () => Promise<string> }>; close: () => Promise<void> }> } | undefined;
-    if (browserBinding) {
-      const browser = await browserBinding.launch();
+    // 1. Try Cloudflare Browser Rendering binding (production)
+    if (env?.BROWSER) {
       try {
+        const { launch } = await import("@cloudflare/puppeteer");
+        const browser = await launch(env.BROWSER as never);
         const page = await browser.newPage();
-        await page.goto(url, { waitUntil: "networkidle2", timeout: 30_000 });
-        const html = await page.content();
-        await browser.close();
-        return html;
+        try {
+          await page.goto(url, { waitUntil: "networkidle2", timeout: 30_000 });
+          const html = await page.content();
+          return html;
+        } finally {
+          await browser.close();
+        }
       } catch (e) {
-        await browser.close();
-        throw e;
+        console.warn(`[${this.config.name}] Cloudflare browser failed, falling back to local puppeteer:`, (e as Error).message?.substring(0, 120));
       }
     }
 
-    // Attempt browser-rendering REST API (some Cloudflare plans)
-    const brUrl = `https://browser-rendering.cloudflare.com/content`;
+    // 2. Local dev fallback — real puppeteer
     try {
-      const res = await fetch(brUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-        signal: AbortSignal.timeout(30_000),
+      const puppeteer = await import("puppeteer");
+      const browser = await puppeteer.default.launch({
+        headless: true as any,
+        args: ["--no-sandbox", "--disable-setuid-sandbox"],
       });
-      if (res.ok) return res.text();
-    } catch {
-      // Fall through to error
+      const page = await browser.newPage();
+      try {
+        await page.goto(url, { waitUntil: "networkidle2", timeout: 30_000 });
+        const html = await page.content();
+        return html;
+      } finally {
+        await browser.close();
+      }
+    } catch (e) {
+      console.warn(`[${this.config.name}] Local puppeteer also failed:`, (e as Error).message?.substring(0, 120));
     }
 
     throw new Error(
       `[${this.config.name}] Browser rendering not available. ` +
-      `Set up a Cloudflare Browser Rendering binding (env.BROWSER) in wrangler.toml.`
+      `Add [[browser]] binding to wrangler.toml and deploy.`
     );
   }
 
