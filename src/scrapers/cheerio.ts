@@ -161,11 +161,17 @@ export class CheerioScraper extends BaseScraper {
     const containers = $.find(this.config.selectors.showtimeContainer);
 
     for (const container of containers) {
-      const dateEl = container.find(this.config.selectors.showtimeDate)[0];
+      const dateEl = this.config.selectors.showtimeDate
+        ? container.find(this.config.selectors.showtimeDate)[0]
+        : null;
       const dateText = dateEl ? dateEl.text() : "";
 
-      const timeEls = container.find(this.config.selectors.showtimeTime);
-      const theaterEls = container.find(this.config.selectors.showtimeTheater);
+      const timeEls = this.config.selectors.showtimeTime
+        ? container.find(this.config.selectors.showtimeTime)
+        : [];
+      const theaterEls = this.config.selectors.showtimeTheater
+        ? container.find(this.config.selectors.showtimeTheater)
+        : [];
 
       for (let i = 0; i < timeEls.length; i++) {
         const timeText = timeEls[i]?.text() ?? "";

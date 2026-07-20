@@ -51,9 +51,9 @@ export interface ChainConfig {
     movieYear: string | null;
     movieLink: string;
     showtimeContainer: string;
-    showtimeDate: string;
-    showtimeTime: string;
-    showtimeTheater: string;
+    showtimeDate: string | null;
+    showtimeTime: string | null;
+    showtimeTheater: string | null;
     showtimePrice: string | null;
     showtimeLanguage: string | null;
     seatContainer: string | null;

@@ -54,7 +54,7 @@ export abstract class BaseScraper {
     url: string
   ): Promise<RawSeatMap[]>;
 
-  async scrape(): Promise<RawScrapeResult> {
+  async scrape(env?: Env): Promise<RawScrapeResult> {
     const result: RawScrapeResult = {
       chain_name: this.config.name,
       scraped_at: new Date().toISOString(),
@@ -71,7 +71,7 @@ export abstract class BaseScraper {
       let html: string;
 
       if (this.config.usesBrowserRendering) {
-        html = await this.browserFetch(mainUrl);
+        html = await this.browserFetch(mainUrl, env);
       } else {
         const res = await fetchWithRetry(mainUrl);
         html = await res.text();
@@ -135,17 +135,43 @@ export abstract class BaseScraper {
     return [];
   }
 
-  protected async browserFetch(url: string): Promise<string> {
+  protected async browserFetch(url: string, env?: Env): Promise<string> {
     console.log(`[${this.config.name}] Browser rendering: ${url}`);
-    const res = await fetch("https://browser-rendering.cloudflare.com/content", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, waitForSelector: ".movie-item, .film-list" }),
-    });
-    if (!res.ok) {
-      throw new Error(`Browser rendering failed: HTTP ${res.status}`);
+
+    // Attempt Cloudflare Browser Rendering binding (production)
+    const browserBinding = env?.BROWSER as { launch: () => Promise<{ newPage: () => Promise<{ goto: (u: string, opts?: Record<string, unknown>) => Promise<void>; content: () => Promise<string> }>; close: () => Promise<void> }> } | undefined;
+    if (browserBinding) {
+      const browser = await browserBinding.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(url, { waitUntil: "networkidle2", timeout: 30_000 });
+        const html = await page.content();
+        await browser.close();
+        return html;
+      } catch (e) {
+        await browser.close();
+        throw e;
+      }
     }
-    return res.text();
+
+    // Attempt browser-rendering REST API (some Cloudflare plans)
+    const brUrl = `https://browser-rendering.cloudflare.com/content`;
+    try {
+      const res = await fetch(brUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (res.ok) return res.text();
+    } catch {
+      // Fall through to error
+    }
+
+    throw new Error(
+      `[${this.config.name}] Browser rendering not available. ` +
+      `Set up a Cloudflare Browser Rendering binding (env.BROWSER) in wrangler.toml.`
+    );
   }
 
   protected async llmFallback(

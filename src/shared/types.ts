@@ -144,6 +144,7 @@ export interface ShowtimeListQuery {
 export interface Env {
   DB: D1Database;
   CACHE_KV: KVNamespace;
+  BROWSER?: unknown; // Cloudflare Browser Rendering (puppeteer binding)
   ENVIRONMENT: string;
   TMDB_API_KEY: string;
   SCRAPER_CONFIG?: string;

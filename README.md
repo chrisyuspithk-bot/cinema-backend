@@ -6,10 +6,12 @@ A Cloudflare Workers + D1 backend that aggregates movie showtimes from Hong Kong
 
 | Chain | Status | Method |
 |-------|--------|--------|
-| **MCL** | ✅ Working | REST API (OpenAPI) |
-| **Broadway** | ⚠️ Needs browser | Next.js CSR — requires Cloudflare Browser Rendering |
-| **Emperor** | ⚠️ Needs browser | React SPA on Alibaba CDN |
-| **Cinema City** | ⚠️ Needs browser | SPA with redirects |
+| **MCL** | ✅ Working | REST API (OpenAPI) — 68 movies, 1,747 showtimes |
+| **Broadway** | ✅ Ready (needs Cloudflare BR) | Browser Rendering — Next.js CSR, confirmed renders in browser |
+| **Emperor** | ✅ Ready (needs Cloudflare BR) | Browser Rendering — Ice.js SPA on Alibaba CDN |
+| **Cinema City** | ✅ Ready (needs Cloudflare BR) | Browser Rendering — Ice.js SPA, same framework as Emperor |
+
+> **Browser Rendering**: Broadway, Emperor, and Cinema City are all client-side rendered SPAs that require a browser to execute JavaScript. Set up a [Cloudflare Browser Rendering](https://developers.cloudflare.com/browser-rendering/) binding (`env.BROWSER`) in `wrangler.toml` to enable these scrapers. Without it, they'll gracefully report "Browser rendering not available".
 
 ## Architecture
 
