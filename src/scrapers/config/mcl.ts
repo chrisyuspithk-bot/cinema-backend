@@ -1,73 +1,175 @@
+import { BaseScraper } from "../base";
 import type { ChainConfig } from "../../shared/normalise";
-import { CheerioScraper } from "../cheerio";
-import type { RawMovie } from "../../shared/types";
+import type { RawMovie, RawShowtime, RawSeatMap } from "../../shared/types";
 
 export const mclConfig: ChainConfig = {
   name: "mcl",
   baseUrl: "https://www.mclcinema.com",
-  showtimesPath: "/NowShowing.aspx",
+  showtimesPath: "/MCLOpenAPI/en-US/NowShowing/www",
   usesBrowserRendering: false,
   selectors: {
-    movieList: ".movie-item, .film-box, .now-showing-item",
-    movieTitle: ".movie-name, .film-title, h4",
-    movieTitleZh: ".movie-name-zh",
-    moviePoster: ".movie-poster img, .poster img",
-    movieYear: null,
-    movieLink: "a[href*='Movie'], a[href*='film']",
-    showtimeContainer: ".session-list, .showtime-table, table.showtime",
-    showtimeDate: ".date, td.date",
-    showtimeTime: ".time, td.time, a.session",
-    showtimeTheater: ".cinema, td.cinema, .house-name",
-    showtimePrice: ".price, td.price",
-    showtimeLanguage: ".lang",
+    movieList: "", movieTitle: "", movieTitleZh: null, moviePoster: null,
+    movieYear: null, movieLink: "",
+    showtimeContainer: "", showtimeDate: "", showtimeTime: "",
+    showtimeTheater: "", showtimePrice: null, showtimeLanguage: null,
     seatContainer: null,
   },
 };
 
-export class MCLScraper extends CheerioScraper {
+interface MclMovie {
+  MovieSetID: number;
+  MovieName: string;
+  Category: string;
+  Duration: number;
+  Rating: string;
+  MovieStatus: string;
+  ShowDate: string;
+  Poster: string;
+  Languages: string[];
+}
+
+interface MclVersion {
+  MovieDetailID: number;
+  MovieSetID: number;
+  VersionName: string;
+  Format: string;
+  Language: string;
+  ShowDate: string;
+}
+
+interface MclSession {
+  SessionID: number;
+  CinemaCodeID: string;
+  ScreenName: string;
+  SessionDateTime: string;
+  Time: string;
+  AdultPrice: string;
+  StudentPrice: string;
+  ChildPrice: string;
+  SeniorPrice: string;
+  OccupiedSeatsInPercent: number;
+}
+
+interface MclSessionResponse {
+  MovieDetailID: number;
+  MovieSetID: number;
+  VersionName: string;
+  Format: string;
+  Language: string;
+  MovieSessions: MclSession[];
+}
+
+export class MCLScraper extends BaseScraper {
+  private apiBase = "https://www.mclcinema.com/MCLOpenAPI/en-US";
+
   constructor() {
     super(mclConfig);
   }
 
-  protected tryExtractEmbeddedJson(html: string): Record<string, unknown> | null {
-    // MCL uses ASP.NET; look for inline scripts with movie data
-    const patterns = [
-      /var\s+movies\s*=\s*(\[.+?\]);/s,
-      /var\s+filmList\s*=\s*(\[.+?\]);/s,
-      /"movies"\s*:\s*(\[.+?\])/s,
-      /<script[^>]*>\s*(?:var|let|const)\s+\w+\s*=\s*({.+?})\s*<\/script>/s,
-    ];
-    for (const re of patterns) {
-      const m = html.match(re);
-      if (m) {
-        try {
-          return JSON.parse(m[1]);
-        } catch {
-          continue;
-        }
-      }
+  // Not used — MCL uses OpenAPI directly
+  async extractMovies(): Promise<RawMovie[]> { return []; }
+  async extractShowtimes(): Promise<RawShowtime[]> { return []; }
+  async extractSeatMaps(): Promise<RawSeatMap[]> { return []; }
+
+  async scrape() {
+    try {
+      return await this.scrapeViaApi();
+    } catch {
+      // Fall back to base scraper if API fails
+      return super.scrape();
     }
-    return null;
   }
 
-  protected async extractMoviesFromJson(
-    data: Record<string, unknown>
-  ): Promise<RawMovie[]> {
-    const films = Array.isArray(data) ? data : (data as Record<string, unknown>)?.films;
-    if (!Array.isArray(films)) return [];
-    return films.map((f: Record<string, unknown>) => ({
+  private async scrapeViaApi() {
+    const result = {
+      chain_name: "mcl" as const,
+      scraped_at: new Date().toISOString(),
+      movies: [] as RawMovie[],
+      showtimes: [] as RawShowtime[],
+      seat_maps: [] as RawSeatMap[],
+      errors: [] as string[],
+    };
+
+    // 1. Fetch all cinemas
+    const cinemasRes = await fetch(`${this.apiBase}/Cinemas`);
+    const cinemas = await cinemasRes.json<{ CinemaCodeID: string; CinemaName: string }[]>();
+    const cinemaMap = new Map(cinemas.map((c) => [c.CinemaCodeID, c.CinemaName]));
+    console.log(`[mcl] Found ${cinemas.length} cinemas`);
+
+    // 2. Fetch now-showing movies
+    const moviesRes = await fetch(`${this.apiBase}/NowShowing/www`);
+    const apiMovies = await moviesRes.json<MclMovie[]>();
+    console.log(`[mcl] Found ${apiMovies.length} movies`);
+
+    result.movies = apiMovies.map((m) => ({
       chain_name: "mcl",
-      external_movie_id: String(
-        f.id ?? f.filmId ?? f.movieId ?? f.code ?? ""
-      ),
-      title_en: String(f.name ?? f.title ?? f.titleEn ?? ""),
-      title_zh: (f.titleZh ?? f.nameZh ?? f.chineseName ?? null) as string | null,
-      year: (f.year ?? f.releaseYear ?? null) as number | null,
-      poster_url: (f.poster ?? f.posterUrl ?? f.image ?? null) as string | null,
-      synopsis: (f.synopsis ?? f.description ?? null) as string | null,
-      genre: Array.isArray(f.genre) ? f.genre as string[] : null,
-      duration_minutes: (f.duration ?? f.runtime ?? null) as number | null,
-      language: (f.language ?? null) as string | null,
+      external_movie_id: String(m.MovieSetID),
+      title_en: m.MovieName,
+      title_zh: null,
+      year: null,
+      poster_url: m.Poster ? `https://cdn.mclcinema.com/MovieMedia/${m.Poster}` : null,
+      synopsis: null,
+      genre: [m.Category].filter(Boolean),
+      duration_minutes: m.Duration,
+      language: m.Languages?.join("; ") ?? null,
     }));
+
+    // 3. For each movie, get versions, then sessions per version
+    const CONCURRENCY = 8;
+    const versionTasks: Array<() => Promise<void>> = [];
+
+    for (const movie of apiMovies) {
+      for (const cinema of cinemas) {
+        versionTasks.push(async () => {
+          try {
+            const vUrl = `${this.apiBase}/MovieDetails/www/${movie.MovieSetID}/Cinema/${cinema.CinemaCodeID}`;
+            const vRes = await fetch(vUrl);
+            const versions = await vRes.json<MclVersion[]>();
+            if (!Array.isArray(versions)) return;
+
+            // For each version at this cinema, get actual sessions
+            for (const ver of versions) {
+              try {
+                const sUrl = `${this.apiBase}/MovieDetail/www/Movie/${movie.MovieSetID}/Version/${ver.MovieDetailID}/Cinema/${cinema.CinemaCodeID}`;
+                const sRes = await fetch(sUrl);
+                const sessionData = await sRes.json<MclSessionResponse>();
+
+                if (sessionData.MovieSessions) {
+                  for (const s of sessionData.MovieSessions) {
+                    const cinemaName = cinemaMap.get(s.CinemaCodeID) ?? cinema.CinemaCodeID;
+                    result.showtimes.push({
+                      chain_name: "mcl",
+                      external_movie_id: String(movie.MovieSetID),
+                      external_showtime_id: String(s.SessionID),
+                      theater: cinemaName,
+                      screen: s.ScreenName,
+                      start_time: s.SessionDateTime,
+                      end_time: null,
+                      price: Number(s.AdultPrice) || null,
+                      language: sessionData.Language,
+                      subtitles: null,
+                      booking_url: null,
+                    });
+                  }
+                }
+              } catch {
+                // Version detail failed — skip
+              }
+            }
+          } catch {
+            // Version list failed — skip
+          }
+        });
+      }
+    }
+
+    // Run in batches
+    for (let i = 0; i < versionTasks.length; i += CONCURRENCY) {
+      await Promise.all(versionTasks.slice(i, i + CONCURRENCY).map((t) => t()));
+      if (i % 200 === 0) console.log(`[mcl] Progress: ${i}/${versionTasks.length}`);
+    }
+
+    console.log(`[mcl] Total showtimes: ${result.showtimes.length}`);
+    return result;
   }
 }

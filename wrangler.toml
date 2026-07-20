@@ -6,11 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "cinema-aggregator"
-database_id = ""
-
-[[kv_namespaces]]
-binding = "CACHE_KV"
-id = ""
+database_id = "local"
 
 [vars]
 ENVIRONMENT = "development"
@@ -19,19 +15,7 @@ TMDB_API_KEY = ""
 # --- API Worker ---
 [env.production]
 name = "cinema-api"
-
-[[env.production.d1_databases]]
-binding = "DB"
-database_name = "cinema-aggregator"
-database_id = ""
-
-[[env.production.kv_namespaces]]
-binding = "CACHE_KV"
-id = ""
-
-[env.production.vars]
-ENVIRONMENT = "production"
-TMDB_API_KEY = ""
+main = "src/api/index.ts"
 
 # --- Scraper Worker ---
 [env.production.scraper]
